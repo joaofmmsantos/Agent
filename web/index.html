@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RAG Library</title>
+<link rel="stylesheet" href="/styles.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>" />
+</head>
+<body>
+<div id="drop-veil" class="drop-veil" hidden>
+  <div class="drop-veil-card">
+    <div class="drop-veil-icon">↓</div>
+    <div>Drop files to add them to the library</div>
+    <small id="drop-veil-types"></small>
+  </div>
+</div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">📚</span>
+    <span class="brand-name">RAG Library</span>
+  </div>
+
+  <form class="searchbar" id="search-form" autocomplete="off">
+    <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input
+      id="search-input"
+      type="search"
+      placeholder="Search your documents…  (press / to focus)"
+      aria-label="Search documents"
+    />
+    <div class="search-scope" id="search-scope" hidden>
+      <span id="search-scope-label"></span>
+      <button type="button" id="search-scope-clear" title="Search the whole library">×</button>
+    </div>
+    <label class="ask-toggle" title="Synthesize an answer from the top passages with Claude">
+      <input type="checkbox" id="ask-toggle" />
+      <span>Ask</span>
+    </label>
+  </form>
+
+  <div class="topbar-right">
+    <span class="status-chip" id="status-chip" title="Library status">—</span>
+    <button class="ghost-btn" id="theme-btn" title="Toggle theme" aria-label="Toggle theme">◐</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <h2>Library</h2>
+      <button class="primary-btn" id="upload-btn">Add files</button>
+      <input type="file" id="file-input" multiple hidden />
+    </div>
+
+    <input
+      class="filter-input"
+      id="library-filter"
+      type="search"
+      placeholder="Filter by name…"
+      aria-label="Filter library"
+    />
+
+    <div class="uploads" id="uploads" hidden></div>
+
+    <ul class="doc-list" id="doc-list"></ul>
+
+    <div class="sidebar-foot">
+      <button class="ghost-btn wide" id="reindex-btn" title="Re-extract and re-embed every document">Rebuild index</button>
+      <div class="hint" id="embedding-hint"></div>
+    </div>
+  </aside>
+
+  <section class="content" id="content">
+    <!-- Welcome -->
+    <div class="pane" id="pane-welcome">
+      <div class="welcome">
+        <h1>Everything you drop in here becomes searchable.</h1>
+        <p>
+          PDFs, Word documents, PowerPoint decks, Markdown, HTML, CSV and plain
+          text are extracted, chunked, embedded, and indexed. Search blends
+          keyword matching with semantic similarity, and every hit opens the
+          full document at the exact passage.
+        </p>
+        <div class="welcome-actions">
+          <button class="primary-btn" id="welcome-upload">Add your first files</button>
+          <span class="or">or drop them anywhere on this page</span>
+        </div>
+        <div class="welcome-grid" id="welcome-grid"></div>
+      </div>
+    </div>
+
+    <!-- Search results -->
+    <div class="pane" id="pane-search" hidden>
+      <div class="results-head">
+        <div>
+          <h2 id="results-title">Results</h2>
+          <div class="results-meta" id="results-meta"></div>
+        </div>
+        <label class="group-toggle">
+          <input type="checkbox" id="group-toggle" />
+          <span>Best hit per document</span>
+        </label>
+      </div>
+      <div class="answer-card" id="answer-card" hidden></div>
+      <div id="results"></div>
+    </div>
+
+    <!-- Reader -->
+    <div class="pane reader" id="pane-reader" hidden>
+      <div class="reader-head">
+        <button class="ghost-btn" id="reader-back" title="Back to results">←</button>
+        <div class="reader-titles">
+          <h2 id="reader-title"></h2>
+          <div class="reader-sub" id="reader-sub"></div>
+        </div>
+        <div class="reader-actions">
+          <div class="seg" id="reader-modes">
+            <button data-mode="text" class="active">Text</button>
+            <button data-mode="original">Original</button>
+          </div>
+          <button class="ghost-btn" id="reader-scope" title="Search only inside this document">Search here</button>
+          <a class="ghost-btn" id="reader-download" title="Download the original file">Download</a>
+          <button class="ghost-btn" id="reader-reindex" title="Re-extract and re-embed">Reindex</button>
+          <button class="ghost-btn danger" id="reader-delete" title="Remove from the library">Delete</button>
+        </div>
+      </div>
+      <div class="reader-hits" id="reader-hits" hidden></div>
+      <div class="reader-body">
+        <article class="reader-text" id="reader-text"></article>
+        <iframe class="reader-frame" id="reader-frame" hidden title="Original document"></iframe>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
