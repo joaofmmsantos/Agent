@@ -35,6 +35,11 @@ def _hash(token: str, dim: int) -> tuple[int, float]:
 class LocalHashingEmbedder(Embedder):
     name = "local-hashing-v1"
 
+    # Measured on a mixed 150-document corpus: unrelated text tops out around
+    # 0.10, genuine matches sit at 0.30 and above. 0.15 splits them without
+    # clipping weak-but-real hits.
+    min_similarity = 0.15
+
     def __init__(self, dim: int = 768) -> None:
         self.dim = max(64, dim)
 

@@ -46,6 +46,13 @@ class Settings:
     # Search
     default_top_k: int = _env_int("RAG_TOP_K", 10)
     candidate_pool: int = _env_int("RAG_CANDIDATE_POOL", 60)
+    # Cosine floor for vector hits. Unset means "use the provider's own value";
+    # set it to 0 to keep every nearest neighbour regardless of similarity.
+    min_vector_score: float | None = (
+        float(os.environ["RAG_MIN_VECTOR_SCORE"])
+        if os.environ.get("RAG_MIN_VECTOR_SCORE")
+        else None
+    )
 
     # Uploads
     max_upload_mb: int = _env_int("RAG_MAX_UPLOAD_MB", 64)

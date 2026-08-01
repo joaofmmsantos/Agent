@@ -85,6 +85,7 @@ Writes to the same library the web app reads.
 | `RAG_CHUNK_SIZE` | `1400` | characters |
 | `RAG_CHUNK_OVERLAP` | `200` | characters |
 | `RAG_TOP_K` | `10` | default results per search |
+| `RAG_MIN_VECTOR_SCORE` | provider's own | cosine floor below which a vector hit counts as noise |
 | `RAG_MAX_UPLOAD_MB` | `64` | per file |
 | `ANTHROPIC_API_KEY` | unset | enables the Ask toggle |
 | `RAG_ANSWER_MODEL` | `claude-opus-5` | model used for answers |
@@ -163,10 +164,27 @@ upload ─→ extractors/ ─→ chunking.py ─→ embeddings/ ─→ SQLite
 
 ### Scale
 
-Vector search is a brute-force scan: fine into the low hundreds of thousands of
-chunks (numpy does ~100k × 768 dims in a few milliseconds), which covers a
-personal or team library comfortably. Past that, swap `app/vectors.py` for an
-ANN index — it is the only module that needs to change.
+Measured on this repo's test hardware, single process, `local` provider:
+
+| Corpus | Query | Latency |
+| --- | --- | --- |
+| 1,232 chunks (152 mixed files) | anything | **~3 ms** |
+| 100,000 chunks | specific terms | **~10 ms** |
+| 100,000 chunks | includes a term that appears in most chunks | **~130–190 ms** |
+| 100,000 chunks | 300-word pasted paragraph | **~60 ms** |
+
+Ingestion runs at roughly 25 files/second for ordinary documents.
+
+The dense scan is not the bottleneck — 100k × 768 float32 is ~7 ms with numpy.
+The cost is BM25: FTS5 ranks *every* row a query matches, so a query containing
+a very common word gets expensive as the corpus grows. Queries are capped at 32
+terms so a pasted wall of text cannot multiply that.
+
+Two practical limits at 100k chunks: the vector matrix is held in memory
+(~307 MB at 768 dims) and the first query after startup pays ~4 s to load it.
+Past a few hundred thousand chunks, replace `app/vectors.py` with an ANN index
+and add a document-frequency cutoff in `app/search.py` — those two modules are
+the only ones that need to change.
 
 ## Tests
 
@@ -178,6 +196,15 @@ ANN index — it is the only module that needs to change.
 The suite builds real `.pdf`, `.docx`, and `.pptx` files and runs them through
 the full pipeline — upload, extract, chunk, embed, search, read, delete — rather
 than mocking it.
+
+### Why nonsense queries return nothing
+
+Vector search always has a nearest neighbour, so on its own it answers a typo
+with the least-unrelated passage in the library. Each provider declares a
+`min_similarity` floor below which a vector hit is discarded as noise (0.15 for
+the local embedder, measured against a mixed corpus; 0.0 — keep everything — for
+providers whose spacing we have not measured). Keyword hits are never floored,
+so an exact term match always surfaces. Override with `RAG_MIN_VECTOR_SCORE`.
 
 ## Notes and limits
 

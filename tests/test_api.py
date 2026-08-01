@@ -199,6 +199,80 @@ def test_ask_falls_back_to_retrieval_without_an_api_key(app_client, wait_ready):
     assert "ANTHROPIC_API_KEY" in payload["answer_error"]
 
 
+def test_broken_files_fail_cleanly_without_leaking_paths(app_client, wait_ready):
+    broken = {
+        "corrupt.pdf": b"%PDF-1.4\nnot actually a pdf\n",
+        "corrupt.docx": b"PK\x03\x04 not a real docx",
+        "blank.md": b"   \n\n\t\n   ",
+    }
+    for name, data in broken.items():
+        doc = upload(app_client, name, data)
+        result = wait_ready(app_client, doc["id"])
+        assert result["status"] == "failed", name
+        assert result["error"], name
+        # The stored file lives under an opaque id; neither that nor the
+        # library path should ever reach the browser.
+        assert "/" not in result["error"].replace("/api", ""), result["error"]
+        assert doc["id"] not in result["error"], result["error"]
+
+    # A failed document must not leave chunks or vectors behind.
+    assert app_client.get("/api/status").json()["stats"]["chunks"] == 0
+
+
+def test_oversized_and_empty_uploads_are_refused(app_client):
+    oversized = app_client.post(
+        "/api/documents", files={"files": ("big.txt", b"x" * (65 * 1024 * 1024))}
+    ).json()
+    assert "larger than" in oversized["errors"][0]["error"]
+
+    empty = app_client.post(
+        "/api/documents", files={"files": ("nothing.txt", b"")}
+    ).json()
+    assert "empty" in empty["errors"][0]["error"]
+
+
+def test_concurrent_uploads_all_index_successfully(app_client, wait_ready):
+    """Documents indexing in parallel used to fail with 'database is locked'.
+
+    The documents have to be big enough that two of them are inside their write
+    transaction at the same time — with small files the pool serializes by
+    accident and the bug hides.
+    """
+    body = "\n\n".join(
+        f"Section {n}. The retention policy governs archived records and the "
+        f"escalation path for incident {n}." for n in range(400)
+    ).encode()
+    files = [
+        ("files", (f"concurrent-{i}.md", f"# Doc {i}\n\n".encode() + body))
+        for i in range(8)
+    ]
+    response = app_client.post("/api/documents", files=files)
+    assert response.status_code == 201, response.text
+    added = response.json()["added"]
+    assert len(added) == 8
+
+    for doc in added:
+        ready = wait_ready(app_client, doc["id"], timeout=60)
+        assert ready["status"] == "ready", f"{doc['filename']}: {ready.get('error')}"
+
+    assert app_client.get("/api/status").json()["stats"]["documents"] == 8
+
+
+def test_nonsense_query_returns_nothing_rather_than_noise(app_client, wait_ready):
+    doc = upload(app_client, "runbook.md", MARKDOWN)
+    wait_ready(app_client, doc["id"])
+
+    # Vector search always has a nearest neighbour; without a similarity floor
+    # a typo would return the least-unrelated passage as if it were a match.
+    noise = app_client.post(
+        "/api/search", json={"query": "zzzqwertyuiop asdfghjkl"}
+    ).json()
+    assert noise["results"] == []
+
+    # A real query still works, and an exact keyword hit is never floored out.
+    assert app_client.post("/api/search", json={"query": "escalation channel"}).json()["results"]
+
+
 def test_web_client_is_served(app_client):
     page = app_client.get("/")
     assert page.status_code == 200

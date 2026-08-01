@@ -15,6 +15,14 @@ class Embedder(ABC):
     name: str = "base"
     dim: int = 0
 
+    # Cosine similarity below which a vector hit is treated as noise rather than
+    # a weak match. Vector search always returns *something* — without a floor,
+    # a typo or a nonsense query comes back with the least-unrelated passages in
+    # the library instead of an honest "no matches". The right value depends on
+    # how a given model spaces unrelated text, so each provider sets its own;
+    # 0.0 (keep everything) is the safe default for models we have not measured.
+    min_similarity: float = 0.0
+
     @property
     def signature(self) -> str:
         """Identifies the vector space. Changing it invalidates stored vectors."""

@@ -123,6 +123,20 @@ def add_document(
     return document_row_to_dict(row)
 
 
+def _clean_error(message: str, path: Path, filename: str) -> str:
+    """Keep library paths out of messages the browser will display.
+
+    Third-party parsers happily embed the absolute path they were handed, which
+    would expose the server's directory layout — and the opaque stored name is
+    meaningless to the person who uploaded the file anyway.
+    """
+    return (
+        message.replace(str(path), filename)
+        .replace(str(path.parent), "")
+        .replace(path.name, filename)
+    )
+
+
 def _process_safely(doc_id: str) -> None:
     try:
         process_document(doc_id)
@@ -151,7 +165,7 @@ def process_document(doc_id: str) -> dict:
     try:
         result = extract(path, display_name=row["filename"])
     except (UnsupportedFormat, ExtractionError) as exc:
-        raise IngestError(str(exc)) from exc
+        raise IngestError(_clean_error(str(exc), path, row["filename"])) from exc
 
     full_text, chunks = chunk_blocks(result.blocks)
     if not chunks:
@@ -162,7 +176,12 @@ def process_document(doc_id: str) -> dict:
 
     conn = db.get_conn()
     try:
-        conn.execute("BEGIN")
+        # IMMEDIATE, not the default deferred BEGIN. A deferred transaction
+        # starts as a reader and fails outright with "database is locked" if it
+        # has to upgrade to a writer after another connection committed — the
+        # busy timeout does not cover that case. Two documents indexing in
+        # parallel hit it reliably.
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute("DELETE FROM chunks WHERE document_id = ?", (doc_id,))
         conn.execute("DELETE FROM vectors WHERE document_id = ?", (doc_id,))
         conn.execute(

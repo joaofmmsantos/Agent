@@ -19,6 +19,13 @@ def test_fts_query_keeps_stopwords_when_that_is_all_there_is():
     assert build_fts_query("what is the") == '"what" OR "is" OR "the"'
 
 
+def test_fts_query_is_capped_for_very_long_input():
+    from app.search import MAX_QUERY_TERMS
+
+    pasted_paragraph = " ".join(f"token{i}" for i in range(400))
+    assert build_fts_query(pasted_paragraph).count(" OR ") == MAX_QUERY_TERMS - 1
+
+
 def test_fts_query_handles_junk_only_input():
     assert build_fts_query("!!! ???") == ""
     assert build_fts_query("") == ""

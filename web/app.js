@@ -164,9 +164,18 @@ function renderDocs() {
       else if (doc.status === "failed")
         indicator = `<span class="dot-failed" title="${escapeHtml(doc.error || "failed")}">!</span>`;
 
+      // Titles come from document metadata and are not unique — several decks
+      // can legitimately be called "Roadmap". Show the filename alongside
+      // whenever it carries information the title does not.
+      const stem = doc.filename.replace(/\.[^.]+$/, "");
+      const ready =
+        stem === doc.title
+          ? `${doc.n_chunks} chunks · ${formatBytes(doc.size_bytes)}`
+          : `${escapeHtml(doc.filename)} · ${doc.n_chunks} chunks`;
+
       const sub =
         doc.status === "ready"
-          ? `${doc.n_chunks} chunks · ${formatBytes(doc.size_bytes)}`
+          ? ready
           : doc.status === "failed"
             ? escapeHtml(doc.error || "failed")
             : "indexing…";

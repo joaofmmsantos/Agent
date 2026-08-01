@@ -24,6 +24,11 @@ RRF_K = 60
 KEYWORD_WEIGHT = 1.0
 VECTOR_WEIGHT = 1.0
 
+# FTS5 ranks every row a query matches, so the cost of an OR query grows with
+# the number of terms. Someone pasting a paragraph into the search box should
+# not be able to make one request scan the whole index many times over.
+MAX_QUERY_TERMS = 32
+
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "do", "for", "from",
     "how", "i", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to",
@@ -65,7 +70,7 @@ def build_fts_query(raw: str) -> str:
             (common if word.lower() in STOPWORDS else content).append(f'"{word}"')
 
     terms = phrases + content or phrases + common
-    return " OR ".join(dict.fromkeys(terms))
+    return " OR ".join(list(dict.fromkeys(terms))[:MAX_QUERY_TERMS])
 
 
 def query_terms(raw: str) -> list[str]:
@@ -109,6 +114,12 @@ def vector_search(raw: str, limit: int, doc_ids: list[str] | None = None) -> lis
     # Over-fetch when filtering so the filter does not empty the result set.
     pool = limit * 5 if doc_ids else limit
     results = vectors.index.search(query_vector, pool)
+
+    floor = settings.min_vector_score
+    if floor is None:
+        floor = embedder.min_similarity
+    if floor > 0:
+        results = [(cid, score) for cid, score in results if score >= floor]
     if not results and doc_ids:
         return []
     if not doc_ids:
